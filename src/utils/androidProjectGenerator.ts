@@ -601,6 +601,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -619,8 +620,12 @@ import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -631,6 +636,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 ${hasAds ? `import androidx.compose.ui.viewinterop.AndroidView
@@ -650,6 +656,16 @@ import kotlinx.coroutines.launch
 
 enum class IconStyleMode { DEFAULT, DARK, LIQUID_GLASS, TINTED }
 enum class IconPackId { SOLSTICE, AURORA, OBSIDIAN, KANSO }
+enum class GestureAction { SEARCH, NOTIFICATIONS, APP_LIBRARY, SETTINGS, EDIT_MODE, NONE }
+
+private fun parseGestureAction(raw: String): GestureAction = when (raw) {
+    "notifications" -> GestureAction.NOTIFICATIONS
+    "app-library" -> GestureAction.APP_LIBRARY
+    "settings" -> GestureAction.SETTINGS
+    "edit-mode" -> GestureAction.EDIT_MODE
+    "none" -> GestureAction.NONE
+    else -> GestureAction.SEARCH
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -686,8 +702,13 @@ fun SolsticeLauncherRoot(vm: LauncherViewModel = viewModel()) {
     val dockPackages by vm.dockPackages.collectAsState()
     var searchQuery by remember { mutableStateOf("") }
     var showSearchSheet by remember { mutableStateOf(false) }
+    var showNotificationPanel by remember { mutableStateOf(false) }
     var editMode by remember { mutableStateOf(false) }
     var showStyleSheet by remember { mutableStateOf(false) }
+    var swipeDownAction by remember { mutableStateOf(parseGestureAction("${launcher.swipeDownAction}")) }
+    var swipeUpAction by remember { mutableStateOf(parseGestureAction("${launcher.swipeUpAction}")) }
+    var doubleTapAction by remember { mutableStateOf(parseGestureAction("${launcher.doubleTapAction}")) }
+    var verticalDragTotal by remember { mutableFloatStateOf(0f) }
 ${hasBilling ? `    val billingManager = remember { BillingManager(context) }
     val isProUnlocked by billingManager.isProUnlocked.collectAsState()
     val proPriceLabel by billingManager.priceLabel.collectAsState()
@@ -790,8 +811,22 @@ ${hasBilling ? `    val billingManager = remember { BillingManager(context) }
     val isLibraryPage = appLibraryEnabled && pagerState.currentPage == totalPages - 1
     val showDockOnPage = !isLibraryPage && !isTodayPage
 
-    BackHandler(enabled = showSearchSheet || showStyleSheet || editMode) {
+    fun runGestureAction(action: GestureAction) {
+        when (action) {
+            GestureAction.SEARCH -> showSearchSheet = true
+            GestureAction.NOTIFICATIONS -> showNotificationPanel = true
+            GestureAction.APP_LIBRARY -> if (appLibraryEnabled) {
+                coroutineScope.launch { pagerState.animateScrollToPage(totalPages - 1) }
+            }
+            GestureAction.SETTINGS -> showStyleSheet = true
+            GestureAction.EDIT_MODE -> editMode = !editMode
+            GestureAction.NONE -> Unit
+        }
+    }
+
+    BackHandler(enabled = showSearchSheet || showStyleSheet || showNotificationPanel || editMode) {
         when {
+            showNotificationPanel -> showNotificationPanel = false
             showStyleSheet -> showStyleSheet = false
             editMode -> editMode = false
             else -> {
@@ -815,6 +850,17 @@ ${hasBilling ? `    val billingManager = remember { BillingManager(context) }
                 }
             )
             .systemBarsPadding()
+            .pointerInput(swipeDownAction, swipeUpAction) {
+                detectVerticalDragGestures(
+                    onDragStart = { verticalDragTotal = 0f },
+                    onVerticalDrag = { _, dragAmount -> verticalDragTotal += dragAmount },
+                    onDragEnd = {
+                        if (verticalDragTotal > 90f) runGestureAction(swipeDownAction)
+                        else if (verticalDragTotal < -90f) runGestureAction(swipeUpAction)
+                        verticalDragTotal = 0f
+                    }
+                )
+            }
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -824,6 +870,7 @@ ${hasBilling ? `    val billingManager = remember { BillingManager(context) }
                         showStyleSheet = false
                     }
                 },
+                onDoubleClick = { runGestureAction(doubleTapAction) },
                 onLongClick = { editMode = true }
             )
     ) {
@@ -1455,6 +1502,40 @@ ${hasBilling ? `    val billingManager = remember { BillingManager(context) }
                                 )
                             }
                         }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        // Swipe Down Gesture Quick Selector
+                        Text(
+                            text = "Swipe Down Gesture",
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontSize = 11.sp
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                GestureAction.NOTIFICATIONS to "Notifications",
+                                GestureAction.SEARCH to "Search",
+                                GestureAction.EDIT_MODE to "Edit Mode"
+                            ).forEach { (action, label) ->
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (swipeDownAction == action) Color(0xFF${accentHex}) else Color.White.copy(alpha = 0.08f),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { swipeDownAction = action }
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp)
+                                    )
+                                }
+                            }
+                        }
                         Spacer(modifier = Modifier.height(12.dp))
                         if (apps.isNotEmpty()) {
                             val selectedPkg = galleryTargetPkg ?: apps.first().packageName
@@ -1549,6 +1630,78 @@ ${hasBilling ? `                        Spacer(modifier = Modifier.height(10.dp)
                             AdMobSettingsBanner(adUnitId = "${safeAdmobBannerId}")
                         }
 ` : ''}                    }
+                }
+            }
+        }
+
+        // Gesture Notification Panel Overlay (Play Store Policy Safe — zero hidden API reflection)
+        AnimatedVisibility(
+            visible = showNotificationPanel,
+            enter = fadeIn() + slideInVertically { -it / 2 },
+            exit = fadeOut() + slideOutVertically { -it / 2 }
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.50f))
+                    .clickable { showNotificationPanel = false }
+                    .padding(16.dp),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = if (liquidGlassEnabled) Color.White.copy(alpha = glassOpacity) else Color(0xFF131822),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = false) {}
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Rounded.Notifications, contentDescription = null, tint = Color(0xFF${accentHex}))
+                                Text("Notification Panel", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            IconButton(onClick = { showNotificationPanel = false }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.Wifi, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Wi-Fi", color = Color.White, fontSize = 11.sp)
+                            }
+                            OutlinedButton(
+                                onClick = { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.Bluetooth, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Bluetooth", color = Color.White, fontSize = 11.sp)
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        TextButton(
+                            onClick = { context.startActivity(Intent(Settings.ACTION_SETTINGS)) },
+                            modifier = Modifier.align(Alignment.End)
+                        ) {
+                            Text("System Settings", color = Color(0xFF${accentHex}), fontSize = 11.sp)
+                        }
+                    }
                 }
             }
         }

@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bell,
+  Bluetooth,
   Calendar,
   Check,
   ChevronLeft,
@@ -8,6 +10,7 @@ import {
   Droplets,
   HardDrive,
   Image as ImageIcon,
+  MessageCircle,
   Moon,
   Music,
   Palette,
@@ -21,6 +24,8 @@ import {
   Timer,
   Trash2,
   Upload,
+  Volume2,
+  Wifi,
   X,
 } from 'lucide-react';
 import { WALLPAPERS } from '../data/launcherDefaults';
@@ -104,6 +109,14 @@ export const LauncherPhone: React.FC<LauncherPhoneProps> = ({
   const [librarySearch, setLibrarySearch] = useState('');
   const [editMenuOpen, setEditMenuOpen] = useState(false);
   const [widgetGalleryOpen, setWidgetGalleryOpen] = useState(false);
+  const [notificationPanelOpen, setNotificationPanelOpen] = useState(false);
+  const [quickToggles, setQuickToggles] = useState({
+    wifi: true,
+    bluetooth: true,
+    dnd: false,
+    sound: true,
+  });
+  const [dismissedNotifIds, setDismissedNotifIds] = useState<string[]>([]);
   const [swapSourceId, setSwapSourceId] = useState<string | null>(null);
   const [hiddenAppIds, setHiddenAppIds] = useState<string[]>([]);
 
@@ -301,6 +314,9 @@ export const LauncherPhone: React.FC<LauncherPhoneProps> = ({
           appearance: config.appearance === 'dark' ? 'light' : 'dark',
         });
         break;
+      case 'notifications':
+        setNotificationPanelOpen(true);
+        break;
       case 'none':
       default:
         break;
@@ -323,7 +339,8 @@ export const LauncherPhone: React.FC<LauncherPhoneProps> = ({
       spotlightOpen ||
       openFolderId ||
       editMenuOpen ||
-      widgetGalleryOpen
+      widgetGalleryOpen ||
+      notificationPanelOpen
     ) {
       return;
     }
@@ -449,7 +466,8 @@ export const LauncherPhone: React.FC<LauncherPhoneProps> = ({
       spotlightOpen ||
       openFolderId ||
       editMenuOpen ||
-      widgetGalleryOpen
+      widgetGalleryOpen ||
+      notificationPanelOpen
     ) {
       swipeOrigin.current = null;
       setIsDraggingX(false);
@@ -2136,6 +2154,196 @@ export const LauncherPhone: React.FC<LauncherPhoneProps> = ({
                   </div>
                 );
               })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* NOTIFICATION PANEL GESTURE OVERLAY */}
+      {notificationPanelOpen && (
+        <div
+          onClick={() => setNotificationPanelOpen(false)}
+          className="absolute inset-0 z-30 bg-black/45 backdrop-blur-md flex flex-col justify-start p-3 pt-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={
+              liquidGlassActive
+                ? getLiquidGlassSurface(config, 'card')
+                : undefined
+            }
+            className={`w-full rounded-[28px] p-4 text-white shadow-2xl max-h-[84%] overflow-y-auto studio-scroll flex flex-col gap-3 ${
+              liquidGlassActive
+                ? ''
+                : 'bg-slate-900/92 backdrop-blur-2xl border border-white/20'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="w-7 h-7 rounded-xl bg-[#007AFF]/25 text-sky-400 flex items-center justify-center">
+                  <Bell size={14} />
+                </span>
+                <div>
+                  <div className="text-xs font-bold">Notification Panel</div>
+                  <div className="text-[10px] text-white/65">
+                    {now.toLocaleDateString('en-US', {
+                      weekday: 'short',
+                      month: 'short',
+                      day: 'numeric',
+                    })}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {dismissedNotifIds.length < 3 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDismissedNotifIds(['notif-msg', 'notif-note', 'notif-weather'])
+                    }
+                    className="px-2.5 py-1 rounded-full bg-white/12 hover:bg-white/22 text-[10px] font-medium"
+                  >
+                    Clear All
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setNotificationPanelOpen(false)}
+                  aria-label="Close notification panel"
+                  className="p-1.5 rounded-full bg-white/12 hover:bg-white/22"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            </div>
+
+            {/* Quick Action Tiles */}
+            <div className="grid grid-cols-4 gap-2">
+              {[
+                { key: 'wifi' as const, label: 'Wi-Fi', icon: <Wifi size={14} /> },
+                {
+                  key: 'bluetooth' as const,
+                  label: 'Bluetooth',
+                  icon: <Bluetooth size={14} />,
+                },
+                { key: 'dnd' as const, label: 'DND', icon: <Moon size={14} /> },
+                { key: 'sound' as const, label: 'Sound', icon: <Volume2 size={14} /> },
+              ].map((tile) => {
+                const active = quickToggles[tile.key];
+                return (
+                  <button
+                    key={tile.key}
+                    type="button"
+                    onClick={() =>
+                      setQuickToggles((prev) => ({
+                        ...prev,
+                        [tile.key]: !prev[tile.key],
+                      }))
+                    }
+                    className={`flex flex-col items-center gap-1 p-2 rounded-2xl border text-[10px] font-medium transition-colors ${
+                      active
+                        ? 'bg-[#007AFF] border-[#007AFF] text-white'
+                        : 'bg-white/10 border-white/15 text-white/75'
+                    }`}
+                  >
+                    {tile.icon}
+                    <span className="truncate">{tile.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Active Notifications Feed */}
+            <div className="flex flex-col gap-2">
+              {[
+                {
+                  id: 'notif-msg',
+                  app: 'Messages',
+                  time: '2m ago',
+                  title: 'Aarav',
+                  body: 'New Liquid Glass home setup looks super clean!',
+                  miniApp: 'messages' as MiniAppId,
+                  accent: '#22C55E',
+                  icon: <MessageCircle size={13} />,
+                },
+                {
+                  id: 'notif-note',
+                  app: 'Notes',
+                  time: '18m ago',
+                  title: notes[0]?.title || 'Launcher Reminder',
+                  body: notes[0]?.body || 'Tap to view your pinned notes.',
+                  miniApp: 'notes' as MiniAppId,
+                  accent: '#F59E0B',
+                  icon: <StickyNote size={13} />,
+                },
+                {
+                  id: 'notif-weather',
+                  app: 'Weather',
+                  time: 'Now',
+                  title: 'New Delhi · 26° Clear Sky',
+                  body: 'High 28° · Low 15° · UV Index Low',
+                  miniApp: 'weather' as MiniAppId,
+                  accent: '#0EA5E9',
+                  icon: <CloudSun size={13} />,
+                },
+              ]
+                .filter((item) => !dismissedNotifIds.includes(item.id))
+                .map((notif) => (
+                  <div
+                    key={notif.id}
+                    className="flex items-start gap-2.5 p-2.5 rounded-2xl bg-white/10 border border-white/12 hover:bg-white/15 transition-colors"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNotificationPanelOpen(false);
+                        setOpenMiniApp(notif.miniApp);
+                      }}
+                      className="flex-1 flex items-start gap-2.5 text-left min-w-0"
+                    >
+                      <span
+                        style={{ backgroundColor: notif.accent }}
+                        className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 text-white mt-0.5"
+                      >
+                        {notif.icon}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2 text-[10px] text-white/65">
+                          <span className="font-semibold text-white/85">{notif.app}</span>
+                          <span>{notif.time}</span>
+                        </div>
+                        <div className="text-xs font-semibold truncate">{notif.title}</div>
+                        <div className="text-[10px] text-white/75 line-clamp-2">
+                          {notif.body}
+                        </div>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDismissedNotifIds((prev) => [...prev, notif.id])
+                      }
+                      aria-label={`Dismiss ${notif.app}`}
+                      className="p-1 rounded-full hover:bg-white/15 text-white/60 shrink-0"
+                    >
+                      <X size={11} />
+                    </button>
+                  </div>
+                ))}
+
+              {dismissedNotifIds.length >= 3 && (
+                <div className="py-5 text-center text-[11px] text-white/65 flex flex-col items-center gap-1.5">
+                  <Bell size={16} className="opacity-60" />
+                  <span>No new notifications</span>
+                  <button
+                    type="button"
+                    onClick={() => setDismissedNotifIds([])}
+                    className="text-[10px] text-sky-400 hover:underline"
+                  >
+                    Restore sample notifications
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>

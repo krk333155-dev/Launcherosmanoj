@@ -42,6 +42,7 @@ const TINT_PRESETS = [
 
 const GESTURE_ACTIONS: { id: GestureAction; label: string }[] = [
   { id: 'search', label: 'Spotlight Search' },
+  { id: 'notifications', label: 'Notification Panel' },
   { id: 'app-library', label: 'App Library' },
   { id: 'settings', label: 'Launcher Settings' },
   { id: 'edit-mode', label: 'Home Edit Mode' },

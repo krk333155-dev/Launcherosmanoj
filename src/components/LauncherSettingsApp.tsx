@@ -64,6 +64,7 @@ interface LauncherSettingsAppProps {
 
 const GESTURE_OPTIONS: { id: GestureAction; label: string }[] = [
   { id: 'search', label: 'Spotlight Search' },
+  { id: 'notifications', label: 'Open Notification Panel' },
   { id: 'app-library', label: 'Open App Library' },
   { id: 'settings', label: 'Open Launcher Settings' },
   { id: 'edit-mode', label: 'Home Edit Mode' },

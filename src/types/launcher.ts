@@ -42,6 +42,7 @@ export type GestureAction =
   | 'settings'
   | 'edit-mode'
   | 'toggle-dark'
+  | 'notifications'
   | 'none';
 
 export type AppLibraryView = 'categories' | 'list';
