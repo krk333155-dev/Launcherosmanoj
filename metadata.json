@@ -1,0 +1,6 @@
+{
+  "name": "Solstice Launcher Studio",
+  "description": "Interactive iOS-style mobile launcher simulator and Google Play Store Android project builder.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
